@@ -1,0 +1,11 @@
+{
+  "install_cmd": "powershell.exe",
+  "install_args": "-NoProfile -ExecutionPolicy Bypass -File \"@sw_path@\\install-diskspd.ps1\" -PackagePath \"@sw_path@\" -ZipName \"@file_name@\"",
+  "install_dest": "client",
+  "install_time": {
+    "kit": "after",
+    "driver": "before"
+  },
+  "file_name": "DiskSpd.zip",
+  "download_url": "https://github.com/microsoft/diskspd/releases/latest/download/DiskSpd.zip"
+}

@@ -1,0 +1,11 @@
+{
+  "install_cmd": "powershell.exe",
+  "install_args": "-NoProfile -ExecutionPolicy Bypass -File \"@sw_path@\\install-fio.ps1\" -PackagePath \"@sw_path@\" -MsiName \"@file_name@\"",
+  "install_dest": "client",
+  "install_time": {
+    "kit": "after",
+    "driver": "before"
+  },
+  "file_name": "fio-3.43-x64.msi",
+  "download_url": "https://github.com/axboe/fio/releases/download/fio-3.43/fio-3.43-x64.msi"
+}

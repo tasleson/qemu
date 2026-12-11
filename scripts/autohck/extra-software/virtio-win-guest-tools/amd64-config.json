@@ -1,0 +1,11 @@
+{
+  "install_cmd": "powershell.exe",
+  "install_args": "-NoProfile -ExecutionPolicy Bypass -File \"@sw_path@\\install-virtio-win.ps1\" -PackagePath \"@sw_path@\" -InstallerName \"@file_name@\"",
+  "install_dest": "client",
+  "install_time": {
+    "kit": "before",
+    "driver": "before"
+  },
+  "file_name": "virtio-win-guest-tools.exe",
+  "download_url": "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win-guest-tools.exe"
+}

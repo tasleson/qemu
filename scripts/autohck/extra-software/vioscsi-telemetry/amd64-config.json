@@ -1,0 +1,10 @@
+{
+  "install_cmd": "powershell.exe",
+  "install_args": "-NoProfile -ExecutionPolicy Bypass -File \"@sw_path@\\install-telemetry.ps1\" -PackagePath \"@sw_path@\"",
+  "install_dest": "client",
+  "install_time": {
+    "kit": "after",
+    "driver": "before"
+  },
+  "file_name": ""
+}
