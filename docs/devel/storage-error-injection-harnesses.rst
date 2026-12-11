@@ -170,6 +170,93 @@ rather than SATA, so the installed Windows has to be able to start from
 a viostor disk.
 
 
+Automated Windows guest setup with AutoHCK
+------------------------------------------
+
+Instead of clicking through Windows Setup and installing every guest
+dependency by hand, ``scripts/setup-windows-autohck.sh`` drives a local
+`AutoHCK <https://github.com/HCK-CI/AutoHCK>`_ checkout (default
+``$HOME/projects/AutoHCK``) to build a ready-to-use golden image
+unattended, without modifying the AutoHCK repository::
+
+    # 1. Patch a standard UEFI Windows ISO to skip "Press any key to boot..."
+    scripts/setup-windows-autohck.sh prepare-iso /path/to/SERVER_EVAL_x64FRE_en-us.iso
+
+    # 2. Run unattended AutoHCK install and import CL1 into VM_DIR.
+    #    WIN_ISO defaults to the staged SERVER_EVAL...-noprompt.iso,
+    #    so it only needs setting here to be explicit.
+    WIN_ISO=$HOME/VirtualMachines/qemu/windows_inject/autohck/iso/SERVER_EVAL_x64FRE_en-us-noprompt.iso \
+        scripts/setup-windows-autohck.sh build
+
+    # Optional: inspect status or generate override.json without running AutoHCK
+    scripts/setup-windows-autohck.sh status
+    scripts/setup-windows-autohck.sh config
+
+    # Optional: import an already-built AutoHCK client .qcow2 into VM_DIR
+    scripts/setup-windows-autohck.sh import /path/to/client.qcow2
+
+How it works
+^^^^^^^^^^^^
+
+- **No changes to AutoHCK:** ``setup-windows-autohck.sh`` generates an
+  ``override.json`` under ``$VM_DIR/autohck/`` and passes it to
+  ``bundle exec bin/auto_hck --config <override.json> install``.  The
+  override points AutoHCK at this checkout's QEMU build, sets ``"kit": ""``
+  on the selected platform (skipping HLK Studio so only client VMs are
+  installed), and passes ``--no-reboot-after-bugcheck`` so ``AutoReboot``
+  is set to ``0`` and kernel crash dumps are configured.
+- **Bundled extra-software packages:** ``scripts/autohck/extra-software/``
+  contains AutoHCK-compatible packages staged into
+  ``$VM_DIR/autohck/extra-software/`` and installed automatically during
+  unattended Windows setup:
+
+  - ``virtio-win-guest-tools`` -- installs the virtio-win drivers
+    (``vioscsi``, ``viostor``, ``vioserial``, ``fwcfg``) and
+    ``qemu-guest-agent``.  If ``$VM_DIR/virtio-win.iso`` is already
+    present, ``virtio-win-guest-tools.exe`` is extracted from it rather
+    than re-downloaded.
+  - ``diskspd`` -- downloads Microsoft DiskSpd and installs ``diskspd.exe``
+    to ``C:\Tools\diskspd.exe``.
+  - ``fio`` -- downloads and silently installs the Windows x64 ``fio`` MSI
+    to ``C:\Program Files\fio\fio.exe``.
+  - ``vioscsi-telemetry`` -- stages ``GetVioScsiTelemetry.ps1`` from
+    ``$TELEMETRY_SCRIPT`` (default
+    ``$HOME/projects/kvm-guest-drivers-windows/Tools/debug/GetVioScsiTelemetry.ps1``)
+    and installs it to ``C:\test\GetVioScsiTelemetry.ps1`` (skipped with a
+    warning if absent on the host).
+
+- **Host prerequisites:** a local AutoHCK checkout (default
+  ``$HOME/projects/AutoHCK``, override with ``AUTOHCK_DIR``), Ruby,
+  Bundler, ``ruby-devel`` and a C compiler (AutoHCK's Gemfile has gems
+  with native extensions; on Fedora: ``dnf install ruby ruby-devel gcc
+  make``), then ``BUNDLE_PATH=$HOME/.local/share/gems bundle install``
+  inside the AutoHCK checkout), ``slirp4netns`` (AutoHCK runs its client
+  VMs in user namespaces and needs it for networking),
+  ``xorriso``, ``swtpm`` and ``swtpm_setup``, a
+  built QEMU in ``$QEMU_BUILD``, ``7z`` (ISOs larger than 4 GiB, e.g.
+  Windows 11 24H2+, are UDF-only and xorriso cannot read them), a
+  Windows installer ISO, and network
+  access for the extra-software downloads (``diskspd``, the ``fio`` MSI
+  and ``virtio-win-guest-tools.exe``; the last is extracted from
+  ``$VM_DIR/virtio-win.iso`` instead when that file is already present).
+  Set ``WIN_IMAGE_NAME`` (default ``"Windows Server 2022
+  SERVERSTANDARDCORE"``) and
+  ``WIN_PRODUCT_KEY`` (default empty) to match your ISO's
+  ``install.wim``.
+- **The QEMU build must have VNC enabled:** AutoHCK launches every
+  client VM with ``-vnc``, so a build without it dies on startup
+  (``qemu-system-x86_64: -vnc: invalid option``).  QEMU's configure
+  silently disables VNC when ``pixman-devel`` (and for TLS,
+  ``gnutls-devel``) is missing, so install those before configuring.
+  Verify with ``VNC support : yes`` in the configure summary.
+- **Booting AutoHCK images directly:** ``build`` automatically links the
+  built client image into ``$VM_DIR/boot.qcow2`` (pass ``--no-import`` to
+  skip).  All harnesses can also boot any AutoHCK client ``.qcow2``
+  directly via ``BOOT_DISK=/path/to/client.qcow2``; when ``OVMF_VARS`` or
+  ``TPM_DIR`` is absent, the harnesses fall back to ``OVMF_VARS_TEMPLATE``
+  and initialize a fresh per-run ``swtpm`` state automatically.
+
+
 The shared soak library
 -----------------------
 
@@ -193,7 +280,13 @@ Variable       Default
                the ``pyvenv`` providing ``qemu.qmp`` come from here
 ``VM_DIR``     ``$HOME/VirtualMachines/qemu/windows_inject``, where the golden
                image is and under which each harness keeps its runs
+``BOOT_DISK``  ``$VM_DIR/boot.qcow2``; override to boot an AutoHCK client
+               ``.qcow2`` directly without importing it
 ``OVMF_CODE``  ``/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2``
+``OVMF_VARS``  ``$VM_DIR/OVMF_VARS.qcow2``; falls back to
+               ``OVMF_VARS_TEMPLATE`` if absent
+``TPM_DIR``    ``$VM_DIR/tpm``; if absent, each run starts with a fresh
+               ``swtpm`` state directory
 ============== ===============================================================
 
 Build QEMU first: the harnesses import ``qemu.qmp`` from the build's
