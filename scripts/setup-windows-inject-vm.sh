@@ -25,34 +25,37 @@
 
 set -euo pipefail
 
-QEMU_SRC="$HOME/projects/qemu"
-QEMU_BUILD="${QEMU_SRC}/build"
+QEMU_SRC="${QEMU_SRC:-$HOME/projects/qemu}"
+QEMU_BUILD="${QEMU_BUILD:-${QEMU_SRC}/build}"
 QEMU="${QEMU_BUILD}/qemu-system-x86_64"
-VM_DIR="$HOME/VirtualMachines/qemu/windows_inject"
-QMP_SOCK="${VM_DIR}/qmp.sock"
-QGA_SOCK="${VM_DIR}/qga.sock"
-TPM_DIR="${VM_DIR}/tpm"
-TPM_SOCK="${VM_DIR}/swtpm.sock"
+VM_DIR="${VM_DIR:-$HOME/VirtualMachines/qemu/windows_inject}"
+QMP_SOCK="${QMP_SOCK:-${VM_DIR}/qmp.sock}"
+QGA_SOCK="${QGA_SOCK:-${VM_DIR}/qga.sock}"
+TPM_DIR="${TPM_DIR:-${VM_DIR}/tpm}"
+TPM_SOCK="${TPM_SOCK:-${VM_DIR}/swtpm.sock}"
 
-BOOT_DISK="${VM_DIR}/boot.qcow2"
+BOOT_DISK="${BOOT_DISK:-${VM_DIR}/boot.qcow2}"
 BOOT_SIZE="80G"
 
-BLK_DATA_DISK="${VM_DIR}/blk-data1.qcow2"
+BLK_DATA_DISK="${BLK_DATA_DISK:-${VM_DIR}/blk-data1.qcow2}"
 BLK_DATA_SIZE="20G"
 
 SCSI_DISK_SIZE="20G"
-SCSI_DISK1="${VM_DIR}/scsi-disk1.qcow2"
-SCSI_DISK2="${VM_DIR}/scsi-disk2.qcow2"
+SCSI_DISK1="${SCSI_DISK1:-${VM_DIR}/scsi-disk1.qcow2}"
+SCSI_DISK2="${SCSI_DISK2:-${VM_DIR}/scsi-disk2.qcow2}"
 
-OVMF_CODE="/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2"
-OVMF_VARS_TEMPLATE="/usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2"
-OVMF_VARS="${VM_DIR}/OVMF_VARS.qcow2"
+OVMF_CODE="${OVMF_CODE:-/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2}"
+OVMF_VARS_TEMPLATE="${OVMF_VARS_TEMPLATE:-/usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2}"
+OVMF_VARS="${OVMF_VARS:-${VM_DIR}/OVMF_VARS.qcow2}"
 
-VIRTIO_ISO="${VM_DIR}/virtio-win.iso"
-WIN_ISO_DEFAULT="$HOME/Downloads/Win11_25H2_English_x64_v2.iso"
+VIRTIO_ISO="${VIRTIO_ISO:-${VM_DIR}/virtio-win.iso}"
+WIN_ISO_DEFAULT="${WIN_ISO_DEFAULT:-$HOME/Downloads/SERVER_EVAL_x64FRE_en-us.iso}"
 
-TRACE_EVENTS_DEFAULT="${QEMU_SRC}/scripts/windows-storage-trace-events"
-TRACE_LOG="${VM_DIR}/trace.log"
+TRACE_EVENTS_DEFAULT="${TRACE_EVENTS_DEFAULT:-${QEMU_SRC}/scripts/windows-storage-trace-events}"
+TRACE_LOG="${TRACE_LOG:-${VM_DIR}/trace.log}"
+
+BRIDGE="${BRIDGE:-virbr0}"
+BRIDGE_HELPER="${BRIDGE_HELPER:-/usr/libexec/qemu-bridge-helper}"
 
 DEFAULT_RAM="8G"
 RAM="${RAM:-${DEFAULT_RAM}}"
@@ -130,6 +133,26 @@ Environment variables:
   TRACE_EVENTS  Trace events pattern file passed to '-trace events=' (default:
                 ${TRACE_EVENTS_DEFAULT}, if present)
   NO_TRACE      Set to disable tracing even if a default events file exists
+
+  QEMU_SRC          QEMU source checkout (default: $HOME/projects/qemu)
+  QEMU_BUILD        QEMU build directory (default: $QEMU_SRC/build)
+  VM_DIR            VM directory holding disks, NVRAM and TPM state
+                    (default: $HOME/VirtualMachines/qemu/windows_inject)
+  TPM_DIR           swtpm state directory (default: $VM_DIR/tpm)
+  BOOT_DISK         Boot disk image (default: $VM_DIR/boot.qcow2)
+  BLK_DATA_DISK     virtio-blk data disk image (default: $VM_DIR/blk-data1.qcow2)
+  SCSI_DISK1        virtio-scsi disk 1 image (default: $VM_DIR/scsi-disk1.qcow2)
+  SCSI_DISK2        virtio-scsi disk 2 image (default: $VM_DIR/scsi-disk2.qcow2)
+  OVMF_CODE         UEFI firmware code image (default:
+                    /usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2)
+  OVMF_VARS_TEMPLATE  UEFI NVRAM template 'create' copies (default:
+                    /usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2)
+  OVMF_VARS         Per-VM UEFI NVRAM image (default: $VM_DIR/OVMF_VARS.qcow2)
+  VIRTIO_ISO        virtio-win driver ISO (default: $VM_DIR/virtio-win.iso)
+  TRACE_LOG         Trace output file (default: $VM_DIR/trace.log)
+  BRIDGE            Network bridge for the VM (default: virbr0)
+  BRIDGE_HELPER     qemu-bridge-helper path (default:
+                    /usr/libexec/qemu-bridge-helper)
 
   BOOT_DELAY_ERR0/1/2/3  Latency injection rule(s) armed at VM startup for
                 that disk (err0=boot, err1=blk data, err2/err3=scsi data),
@@ -356,7 +379,7 @@ run_vm() {
         -device virtio-serial \
         -device virtserialport,chardev=qga0,name=org.qemu.guest_agent.0 \
         \
-        -netdev bridge,br=virbr0,helper=/usr/libexec/qemu-bridge-helper,id=net0 \
+        -netdev bridge,br="${BRIDGE}",helper="${BRIDGE_HELPER}",id=net0 \
         -device virtio-net-pci,netdev=net0,id=nic0 \
         \
         -device ahci,id=ahci0 \
