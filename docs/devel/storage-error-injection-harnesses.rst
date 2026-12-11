@@ -39,8 +39,197 @@ described once below; the first two use parts of it.
    :depth: 2
 
 
+Environment variables
+---------------------
+
+Every default path and size in these scripts and harnesses can be
+overridden from the environment.  This is the complete listing; the
+sections below describe what each tool does with them.
+
+``setup-windows-inject-vm.sh``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Variable
+     - Default
+     - Description
+   * - ``QEMU_SRC``
+     - ``$HOME/projects/qemu``
+     - The QEMU checkout this branch lives in.
+   * - ``QEMU_BUILD``
+     - ``$QEMU_SRC/build``
+     - Build directory; ``qemu-system-x86_64``, ``qemu-img`` and
+       ``run qmp-shell`` come from here.
+   * - ``VM_DIR``
+     - ``$HOME/VirtualMachines/qemu/windows_inject``
+     - VM directory: disks, NVRAM, TPM state, sockets, trace log.
+   * - ``TPM_DIR``
+     - ``$VM_DIR/tpm``
+     - swtpm state directory.
+   * - ``BOOT_DISK``
+     - ``$VM_DIR/boot.qcow2``
+     - The SATA boot disk.
+   * - ``BLK_DATA_DISK``
+     - ``$VM_DIR/blk-data1.qcow2``
+     - The virtio-blk data disk.
+   * - ``SCSI_DISK1``
+     - ``$VM_DIR/scsi-disk1.qcow2``
+     - The first virtio-scsi data disk.
+   * - ``SCSI_DISK2``
+     - ``$VM_DIR/scsi-disk2.qcow2``
+     - The second virtio-scsi data disk.
+   * - ``OVMF_CODE``
+     - ``/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2``
+     - UEFI firmware code image.
+   * - ``OVMF_VARS_TEMPLATE``
+     - ``/usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2``
+     - Secure-boot NVRAM template that ``create`` copies.
+   * - ``OVMF_VARS``
+     - ``$VM_DIR/OVMF_VARS.qcow2``
+     - Per-VM NVRAM image.
+   * - ``VIRTIO_ISO``
+     - ``$VM_DIR/virtio-win.iso``
+     - virtio-win driver ISO, attached on every boot.
+   * - ``TRACE_EVENTS``
+     - ``$QEMU_SRC/scripts/windows-storage-trace-events``
+     - Trace events file for ``-trace events=``.
+   * - ``TRACE_LOG``
+     - ``$VM_DIR/trace.log``
+     - Trace output file.
+   * - ``WIN_ISO``
+     - ``$HOME/Downloads/SERVER_EVAL_x64FRE_en-us.iso``
+     - Windows installer ISO for ``install``.
+   * - ``BRIDGE``
+     - ``virbr0``
+     - Network bridge for the setup VM.
+   * - ``BRIDGE_HELPER``
+     - ``/usr/libexec/qemu-bridge-helper``
+     - Bridge helper binary QEMU runs to join the bridge.
+   * - ``RAM``
+     - ``8G``
+     - Guest memory.
+   * - ``CPUS``
+     - ``4``
+     - Guest vCPU count.
+   * - ``NO_TRACE``
+     -
+     - Set to anything to disable tracing.
+   * - ``BOOT_DELAY_ERR0`` .. ``BOOT_DELAY_ERR3``
+     -
+     - Latency rules armed at VM startup on err0/err1/err2/err3.
+   * - ``BOOT_DELAY_SEED``
+     -
+     - PRNG seed shared by every ``BOOT_DELAY_ERR*`` rule.
+
+``setup-windows-autohck.sh``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Variable
+     - Default
+     - Description
+   * - ``QEMU_SRC``
+     - the checkout the script is in
+     - QEMU source checkout.
+   * - ``QEMU_BUILD``
+     - ``$QEMU_SRC/build``
+     - Build directory the override points AutoHCK at.
+   * - ``AUTOHCK_DIR``
+     - ``$HOME/projects/AutoHCK``
+     - Local AutoHCK checkout to drive.
+   * - ``VM_DIR``
+     - ``$HOME/VirtualMachines/qemu/windows_inject``
+     - VM directory the built image is imported into.
+   * - ``AUTOHCK_WORK_DIR``
+     - ``$VM_DIR/autohck``
+     - Directory for the generated ``override.json`` and staged files.
+   * - ``ISO_DIR``
+     - ``$AUTOHCK_WORK_DIR/iso``
+     - Where patched installer ISOs go.
+   * - ``IMAGES_DIR``
+     - ``$AUTOHCK_WORK_DIR/images``
+     - Where AutoHCK writes its client images.
+   * - ``WORKSPACE_DIR``
+     - ``$AUTOHCK_WORK_DIR/workspace``
+     - AutoHCK workspace directory.
+   * - ``PLATFORM``
+     - ``Win2022x64``
+     - AutoHCK platform to install.
+   * - ``WIN_ISO``
+     - staged ``SERVER_EVAL_x64FRE_en-us-noprompt.iso`` in ``$ISO_DIR``
+       (Server 2022 eval, matching ``PLATFORM``), else any staged
+       ``*-noprompt.iso``
+     - Installer ISO to install from.
+   * - ``WIN_IMAGE_NAME``
+     - ``Windows Server 2022 SERVERSTANDARDCORE``
+     - Image name in the ISO's ``install.wim``.
+   * - ``WIN_PRODUCT_KEY``
+     - empty
+     - Product key for unattended setup.
+   * - ``VIRTIO_ISO``
+     - ``$VM_DIR/virtio-win.iso``
+     - virtio-win driver ISO to extract the guest tools from.
+   * - ``TELEMETRY_SCRIPT``
+     - ``$HOME/projects/kvm-guest-drivers-windows/Tools/debug/GetVioScsiTelemetry.ps1``
+     - Host-side vioscsi telemetry script to stage.
+   * - ``OVMF_VARS_TEMPLATE``
+     - ``/usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2``
+     - Secure-boot NVRAM template.
+   * - ``DRIVERS``
+     - empty
+     - Extra drivers for AutoHCK's driver overrides.
+   * - ``DRIVER_PATH``
+     - empty
+     - Host path AutoHCK copies the drivers from.
+
+The harnesses (all five ``fuzz-windows-inject-*.py``, via
+``scripts/vioscsi_soak_common.py``):
+
+.. list-table::
+   :header-rows: 1
+
+   * - Variable
+     - Default
+     - Description
+   * - ``QEMU_SRC``
+     - the checkout the script is in
+     - QEMU source checkout.
+   * - ``QEMU_BUILD``
+     - ``$QEMU_SRC/build``
+     - Build directory; ``qemu-system-x86_64``, ``qemu-img`` and the
+       ``pyvenv`` providing ``qemu.qmp`` come from here.
+   * - ``VM_DIR``
+     - ``$HOME/VirtualMachines/qemu/windows_inject``
+     - Where the golden image is and under which runs are kept.
+   * - ``BOOT_DISK``
+     - ``$VM_DIR/boot.qcow2``
+     - The golden boot disk; override to boot an AutoHCK client
+       ``.qcow2`` directly.
+   * - ``OVMF_CODE``
+     - ``/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2``
+     - UEFI firmware code image.
+   * - ``OVMF_VARS``
+     - ``$VM_DIR/OVMF_VARS.qcow2``
+     - Per-VM NVRAM image; falls back to ``OVMF_VARS_TEMPLATE`` if absent.
+   * - ``OVMF_VARS_TEMPLATE``
+     - ``/usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2``
+     - NVRAM template used when ``OVMF_VARS`` is absent.
+   * - ``TPM_DIR``
+     - ``$VM_DIR/tpm``
+     - Golden TPM state; if absent, each run starts with a fresh
+       ``swtpm`` state directory.
+
+
 Setting up the Windows guest
 ----------------------------
+
+There are two ways to get the golden image: the manual
+``setup-windows-inject-vm.sh`` route below, or the unattended
+`AutoHCK route <Automated Windows guest setup with AutoHCK_>`_, which
+installs every guest dependency automatically and is the less painful
+one.
 
 ``scripts/setup-windows-inject-vm.sh`` creates and runs the Windows VM
 whose installed disk becomes the golden image every harness boots from::
@@ -55,9 +244,10 @@ whose installed disk becomes the golden image every harness boots from::
 Host prerequisites
 ^^^^^^^^^^^^^^^^^^
 
-- A QEMU build in ``$HOME/projects/qemu/build``.  This script has that
-  path built in; the harnesses instead find the build next to themselves
-  (see `Environment`_).
+- A QEMU build in ``$HOME/projects/qemu/build``.  Override with
+  ``QEMU_SRC`` and ``QEMU_BUILD`` (see `Environment variables`_); the
+  harnesses instead find the build next to themselves (see
+  `Environment`_).
 - KVM.
 - UEFI firmware with Secure Boot at the Fedora ``edk2-ovmf`` paths,
   ``/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2`` and
@@ -70,13 +260,15 @@ Host prerequisites
   attached as a CD-ROM on every boot, and ``install`` refuses to run
   without it.
 - A Windows installer ISO, by default
-  ``$HOME/Downloads/Win11_25H2_English_x64_v2.iso`` or ``WIN_ISO``.
-- The ``virbr0`` bridge (libvirt's default network) and
-  ``/usr/libexec/qemu-bridge-helper`` allowed to use it, for the setup
+  ``$HOME/Downloads/SERVER_EVAL_x64FRE_en-us.iso`` or ``WIN_ISO``.
+- The ``virbr0`` bridge (libvirt's default network; ``BRIDGE`` to
+  override) and ``/usr/libexec/qemu-bridge-helper``
+  (``BRIDGE_HELPER``) allowed to use it, for the setup
   VM's network.  The harnesses give their VMs no network.
 - A GTK display.
 
-The VM directory is ``$HOME/VirtualMachines/qemu/windows_inject``.
+The VM directory is ``$HOME/VirtualMachines/qemu/windows_inject``
+(``VM_DIR`` to override).
 
 The VM
 ^^^^^^
@@ -100,7 +292,9 @@ drivers and booting does not depend on a driver under test.  The
 virtio-scsi adapter is ``scsi0``.  QMP is ``qmp.sock`` and the guest
 agent ``qga.sock`` in the VM directory; the QEMU monitor is on stdio.
 
-Environment variables:
+Environment variables (see `Environment variables`_ for the complete
+list, including the path overrides such as ``QEMU_BUILD``, ``VM_DIR``
+and the disk images):
 
 ``WIN_ISO``
     Installer ISO for ``install``.
@@ -918,6 +1112,27 @@ on NFS-backed images.
 
 The --bsod recipe
 ^^^^^^^^^^^^^^^^^
+
+From nothing to a verdict:
+
+1. Build QEMU from this branch (see `Environment`_): the harnesses need
+   the build's ``pyvenv`` with ``qemu.qmp``, and the run needs the
+   inject-error driver and the SCSI target faults only this branch has.
+   Install ``swtpm`` on the host.
+2. Build the golden image unattended, following
+   `Automated Windows guest setup with AutoHCK`_: the resulting image
+   already has every guest prerequisite (``vioscsi``, ``qemu-ga``,
+   ``fwcfg``, ``diskspd``, ``fio``, the telemetry script and
+   ``AutoReboot=0``), for Windows 11 or Windows Server alike.
+3. Run the recipe with no further options; the defaults are the recipe::
+
+       scripts/fuzz-windows-inject-target-fault.py --bsod
+
+   It prints a banner up front saying what to expect, a progress line
+   every ``--heartbeat-seconds``, and the verdict at the end — a
+   ``--bsod:`` line also recorded as ``bsod_verdict`` in
+   ``result-*.json``.  Expect the pre-soak format and file writes
+   (several GiB per LUN) to take a while on slow storage.
 
 ``--bsod`` puts this together into one run meant to bugcheck a vioscsi
 that completes requests the device still owns.  It runs only
