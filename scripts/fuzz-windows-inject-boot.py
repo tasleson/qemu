@@ -51,10 +51,11 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # pylint: disable=wrong-import-position
-from vioscsi_soak_common import (BOOT_DISK, OVMF_CODE, OVMF_VARS, QEMU_BIN,
+from vioscsi_soak_common import (BOOT_DISK, OVMF_CODE, QEMU_BIN,
                                  QEMU_BUILD, QEMU_IMG, VM_DIR, connect_qmp,
-                                 describe_vioscsi_identity, qga_ping,
-                                 qmp_call, read_vioscsi_identity,
+                                 describe_vioscsi_identity, pflash_format,
+                                 prepare_vars_overlay, qga_ping, qmp_call,
+                                 read_vioscsi_identity, resolve_ovmf_vars,
                                  start_swtpm)
 
 FUZZ_DIR = VM_DIR / "fuzz"
@@ -450,8 +451,8 @@ def build_qemu_argv(boot_overlay: Path, vars_overlay: Path,
         "-cpu", "host,hv-relaxed,hv-vapic,hv-spinlocks=0x1fff,hv-vpindex,hv-synic,hv-stimer,hv-time,hv-ipi,hv-tlbflush",
         "-smp", CPUS,
         "-m", RAM,
-        "-drive", f"if=pflash,format=qcow2,unit=0,file={OVMF_CODE},readonly=on",
-        "-drive", f"if=pflash,format=qcow2,unit=1,file={vars_overlay}",
+        "-drive", f"if=pflash,format={pflash_format(OVMF_CODE)},unit=0,file={OVMF_CODE},readonly=on",
+        "-drive", f"if=pflash,format={pflash_format(resolve_ovmf_vars())},unit=1,file={vars_overlay}",
         "-chardev", f"socket,id=chrtpm,path={tpm_sock}",
         "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
         "-device", "tpm-crb,tpmdev=tpm0",
@@ -566,7 +567,7 @@ def run_case(tc: TestCase, run_id: int, qmp_module) -> dict:
     try:
         try:
             make_overlay(BOOT_DISK, boot_overlay)
-            make_overlay(OVMF_VARS, vars_overlay)
+            prepare_vars_overlay(vars_overlay)
             swtpm = start_swtpm(run_dir, tpm_sock)
             proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL)
@@ -710,11 +711,13 @@ def main() -> int:
     args = ap.parse_args()
 
     if not args.dry_run:
-        for path, what in ((BOOT_DISK, "boot disk"), (OVMF_VARS, "OVMF NVRAM"),
+        for path, what in ((BOOT_DISK, "boot disk"),
+                           (resolve_ovmf_vars(), "OVMF NVRAM"),
                            (QEMU_BIN, "qemu binary")):
             if not path.exists():
                 print(f"Error: {what} not found: {path}", file=sys.stderr)
-                print("Run './scripts/setup-windows-inject-vm.sh create' and "
+                print("Run './scripts/setup-windows-autohck.sh build' or "
+                      "'./scripts/setup-windows-inject-vm.sh create' and "
                       "'install' first, and see --help for one-time guest setup.",
                       file=sys.stderr)
                 return 1

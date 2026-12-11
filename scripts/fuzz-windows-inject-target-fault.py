@@ -101,7 +101,7 @@ from vioscsi_soak_common import (AGENT_CHECK_ATTEMPTS, AGENT_CHECK_TIMEOUT_S,
                                  GuestExecError, IO_PROBE_ATTEMPTS,
                                  IO_STALL_MARGIN_S, LAUNCH_PROBE_INTERVAL_S,
                                  MIN_WRITE_OPS_PER_S, NoReplyError, OVMF_CODE,
-                                 OVMF_VARS, POLL_INTERVAL_S, QEMU_BIN,
+                                 POLL_INTERVAL_S, QEMU_BIN,
                                  QGA_PORT_SILENCE_CAPTURES, QGA_TRACE_EVENTS,
                                  QGA_TRACE_FIELD_RE, QGA_TRACE_LINE_RE,
                                  QMP_CMD_TIMEOUT_S, QTREE_NAME_RE,
@@ -125,10 +125,11 @@ from vioscsi_soak_common import (AGENT_CHECK_ATTEMPTS, AGENT_CHECK_TIMEOUT_S,
                                  describe_vioscsi_identity,
                                  explain_break, first_sight, guest_panic_info,
                                  image_bytes_on_disk, load_qmp_module,
-                                 make_blank_image, make_overlay, ps_exec,
+                                 make_blank_image, make_overlay,
+                                 pflash_format, prepare_vars_overlay, ps_exec,
                                  qga_exec, qga_exec_wait, qga_ping,
                                  read_vioscsi_identity, record_run_error,
-                                 start_swtpm, stop_writers,
+                                 resolve_ovmf_vars, start_swtpm, stop_writers,
                                  utc_now, wall_time, writer_states)
 
 SOAK_DIR = VM_DIR / "soak-target-fault"
@@ -1035,8 +1036,8 @@ def build_qemu_argv(boot_overlay: Path, vars_overlay: Path, qmp_sock: Path,
         "-smp", cpus,
         "-m", ram,
         "-device", "vmcoreinfo",
-        "-drive", f"if=pflash,format=qcow2,unit=0,file={OVMF_CODE},readonly=on",
-        "-drive", f"if=pflash,format=qcow2,unit=1,file={vars_overlay}",
+        "-drive", f"if=pflash,format={pflash_format(OVMF_CODE)},unit=0,file={OVMF_CODE},readonly=on",
+        "-drive", f"if=pflash,format={pflash_format(resolve_ovmf_vars())},unit=1,file={vars_overlay}",
         "-chardev", f"socket,id=chrtpm,path={tpm_sock}",
         "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
         "-device", "tpm-crb,tpmdev=tpm0",
@@ -3133,7 +3134,7 @@ def run_soak(adapters: int, targets: int, luns_per_target: int, duration_s: floa
 
     try:
         make_overlay(BOOT_DISK, boot_overlay)
-        make_overlay(OVMF_VARS, vars_overlay)
+        prepare_vars_overlay(vars_overlay)
 
         for a in range(adapters):
             for t in range(targets):

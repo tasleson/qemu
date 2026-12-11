@@ -38,11 +38,13 @@ QEMU_IMG = QEMU_BUILD / "qemu-img"
 HOME = Path(os.environ.get("HOME", str(Path.home())))
 VM_DIR = Path(os.environ.get("VM_DIR", str(HOME / "VirtualMachines" / "qemu" / "windows_inject")))
 
-BOOT_DISK = VM_DIR / "boot.qcow2"
+BOOT_DISK = Path(os.environ.get("BOOT_DISK", str(VM_DIR / "boot.qcow2")))
 OVMF_CODE = Path(os.environ.get(
     "OVMF_CODE", "/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2"))
-OVMF_VARS = VM_DIR / "OVMF_VARS.qcow2"
-TPM_DIR = VM_DIR / "tpm"  # golden, read-only source cloned per run -- see clone_tpm_state()
+OVMF_VARS_TEMPLATE = Path(os.environ.get(
+    "OVMF_VARS_TEMPLATE", "/usr/share/edk2/ovmf/OVMF_VARS_4M.secboot.qcow2"))
+OVMF_VARS = Path(os.environ.get("OVMF_VARS", str(VM_DIR / "OVMF_VARS.qcow2")))
+TPM_DIR = Path(os.environ.get("TPM_DIR", str(VM_DIR / "tpm")))  # golden, read-only source cloned per run -- see clone_tpm_state()
 
 PS_EXE = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 TASKKILL_EXE = r"C:\Windows\System32\taskkill.exe"
@@ -266,7 +268,10 @@ fuzz-windows-inject-scsi-reset.py:
 Environment overrides for running on different machines:
   QEMU_SRC, QEMU_BUILD   default to this script's own checkout
   VM_DIR                 default to $HOME/VirtualMachines/qemu/windows_inject
+  BOOT_DISK              default to $VM_DIR/boot.qcow2 (can point directly to an AutoHCK client .qcow2)
   OVMF_CODE              default to {OVMF_CODE}
+  OVMF_VARS              default to $VM_DIR/OVMF_VARS.qcow2 (falls back to OVMF_VARS_TEMPLATE if absent)
+  TPM_DIR                default to $VM_DIR/tpm (initialized fresh per run if absent)
 """
 
 
@@ -1401,6 +1406,29 @@ def make_overlay(golden: Path, dest: Path) -> None:
                    check=True, capture_output=True)
 
 
+def resolve_ovmf_vars() -> Path:
+    """Return the golden OVMF NVRAM image, falling back to the system
+    template when VM_DIR has none (e.g. booting an AutoHCK-built image)."""
+    if OVMF_VARS.exists():
+        return OVMF_VARS
+    if OVMF_VARS_TEMPLATE.exists():
+        return OVMF_VARS_TEMPLATE
+    return OVMF_VARS
+
+
+def pflash_format(path: Path) -> str:
+    return "raw" if path.suffix == ".fd" else "qcow2"
+
+
+def prepare_vars_overlay(dest: Path) -> Path:
+    src = resolve_ovmf_vars()
+    if pflash_format(src) == "raw":
+        shutil.copy2(src, dest)
+    else:
+        make_overlay(src, dest)
+    return src
+
+
 def other_swtpm_pids(exclude_pid: int) -> list:
     try:
         out = subprocess.run(["pgrep", "-f", "swtpm socket"],
@@ -1425,7 +1453,12 @@ def clone_tpm_state(run_dir: Path) -> Path:
     # must start from TPM_DIR every time, never from what a past boot wrote.
     local_dir = run_dir / "tpm"
     shutil.rmtree(local_dir, ignore_errors=True)
-    shutil.copytree(TPM_DIR, local_dir, ignore=shutil.ignore_patterns(".lock"))
+    if TPM_DIR.is_dir():
+        shutil.copytree(TPM_DIR, local_dir, ignore=shutil.ignore_patterns(".lock"))
+    else:
+        # AutoHCK-built images do not keep a persistent golden TPM directory;
+        # swtpm initializes a fresh TPM 2.0 state automatically in an empty dir.
+        local_dir.mkdir(parents=True, exist_ok=True)
     return local_dir
 
 
@@ -1683,8 +1716,8 @@ def build_qemu_argv(boot_overlay: Path, vars_overlay: Path, qmp_sock: Path,
         "-smp", cpus,
         "-m", ram,
         "-device", "vmcoreinfo",
-        "-drive", f"if=pflash,format=qcow2,unit=0,file={OVMF_CODE},readonly=on",
-        "-drive", f"if=pflash,format=qcow2,unit=1,file={vars_overlay}",
+        "-drive", f"if=pflash,format={pflash_format(OVMF_CODE)},unit=0,file={OVMF_CODE},readonly=on",
+        "-drive", f"if=pflash,format={pflash_format(resolve_ovmf_vars())},unit=1,file={vars_overlay}",
         "-chardev", f"socket,id=chrtpm,path={tpm_sock}",
         "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
         "-device", "tpm-crb,tpmdev=tpm0",
@@ -3272,7 +3305,7 @@ def run_soak(soak_dir: Path,
 
     try:
         make_overlay(BOOT_DISK, boot_overlay)
-        make_overlay(OVMF_VARS, vars_overlay)
+        prepare_vars_overlay(vars_overlay)
 
         for a in range(adapters):
             for t in range(targets):
@@ -3829,11 +3862,13 @@ def run_soak(soak_dir: Path,
 
 
 def check_prereqs() -> Optional[str]:
-    for path, what in ((BOOT_DISK, "boot disk"), (OVMF_VARS, "OVMF NVRAM"),
+    for path, what in ((BOOT_DISK, "boot disk"),
+                        (resolve_ovmf_vars(), "OVMF NVRAM"),
                         (QEMU_BIN, "qemu binary")):
         if not path.exists():
             return (f"{what} not found: {path}\n"
-                    "Run './scripts/setup-windows-inject-vm.sh create' and "
+                    "Run './scripts/setup-windows-autohck.sh build' or "
+                    "'./scripts/setup-windows-inject-vm.sh create' and "
                     "'install' first (see --help for full prerequisites).")
     return None
 

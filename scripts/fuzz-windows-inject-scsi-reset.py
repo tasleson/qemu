@@ -112,7 +112,7 @@ from vioscsi_soak_common import (AGENT_SILENCE_THRESHOLD_S, BOOT_DISK,
                                  DEFAULT_DISKSPD_PATH, DEFAULT_RAM,
                                  DUMP_POLL_INTERVAL_S, DUMP_START_TIMEOUT_S,
                                  DUMP_TIMEOUT_S, MIN_WRITE_OPS_PER_S,
-                                 OVMF_CODE, OVMF_VARS, POLL_INTERVAL_S, PS_EXE,
+                                 OVMF_CODE, POLL_INTERVAL_S, PS_EXE,
                                  QEMU_BIN, QEMU_IMG, QEMU_SRC,
                                  QMP_CMD_TIMEOUT_S, STACK_CAPTURE_TIMEOUT_S,
                                  STATIC_SCREEN_THRESHOLD_S, VM_DIR,
@@ -121,8 +121,10 @@ from vioscsi_soak_common import (AGENT_SILENCE_THRESHOLD_S, BOOT_DISK,
                                  build_writer_script, clone_tpm_state,
                                  connect_qmp, describe_vioscsi_identity,
                                  encode_ps, load_qmp_module, make_overlay,
-                                 other_swtpm_pids, qga_call, qga_ping,
-                                 read_vioscsi_identity, record_run_error)
+                                 other_swtpm_pids, pflash_format,
+                                 prepare_vars_overlay, qga_call, qga_ping,
+                                 read_vioscsi_identity, record_run_error,
+                                 resolve_ovmf_vars)
 
 FUZZ_DIR = VM_DIR / "fuzz-scsi-reset"
 # Outcomes that are a crash candidate: the guest, its disks or QEMU did not
@@ -401,8 +403,8 @@ def build_qemu_argv(boot_overlay: Path, vars_overlay: Path, qmp_sock: Path,
         "-smp", cpus,
         "-m", ram,
         "-device", "vmcoreinfo",
-        "-drive", f"if=pflash,format=qcow2,unit=0,file={OVMF_CODE},readonly=on",
-        "-drive", f"if=pflash,format=qcow2,unit=1,file={vars_overlay}",
+        "-drive", f"if=pflash,format={pflash_format(OVMF_CODE)},unit=0,file={OVMF_CODE},readonly=on",
+        "-drive", f"if=pflash,format={pflash_format(resolve_ovmf_vars())},unit=1,file={vars_overlay}",
         "-chardev", f"socket,id=chrtpm,path={tpm_sock}",
         "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
         "-device", "tpm-crb,tpmdev=tpm0",
@@ -860,7 +862,7 @@ def run_case(tc: ResetRaceCase, run_id: int, luns: int, run_timeout_s: int,
 
     try:
         make_overlay(BOOT_DISK, boot_overlay)
-        make_overlay(OVMF_VARS, vars_overlay)
+        prepare_vars_overlay(vars_overlay)
 
         for i in range(luns):
             img = run_dir / f"lun{i}.qcow2"
@@ -1207,11 +1209,13 @@ def telemetry_summary(result: dict) -> str:
 
 
 def check_prereqs() -> Optional[str]:
-    for path, what in ((BOOT_DISK, "boot disk"), (OVMF_VARS, "OVMF NVRAM"),
+    for path, what in ((BOOT_DISK, "boot disk"),
+                        (resolve_ovmf_vars(), "OVMF NVRAM"),
                         (QEMU_BIN, "qemu binary")):
         if not path.exists():
             return (f"{what} not found: {path}\n"
-                    "Run './scripts/setup-windows-inject-vm.sh create' and "
+                    "Run './scripts/setup-windows-autohck.sh build' or "
+                    "'./scripts/setup-windows-inject-vm.sh create' and "
                     "'install' first (see --help for full prerequisites).")
     if not TRACE_EVENTS.exists():
         print(f"Note: {TRACE_EVENTS} not found, tracing disabled for this run.",
