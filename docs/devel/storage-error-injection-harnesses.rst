@@ -39,6 +39,61 @@ described once below; the first two use parts of it.
    :depth: 2
 
 
+TL;DR: automated environment setup
+----------------------------------
+
+The fastest path from nothing to a running harness, using the unattended
+AutoHCK route (`Automated Windows guest setup with AutoHCK`_).  All paths
+below are the documented environment variables; every one has a default
+listed in `Environment variables`_.
+
+Host prerequisites: a QEMU build from this branch in ``$QEMU_BUILD``,
+configured with VNC enabled (install ``pixman-devel`` and
+``gnutls-devel`` first and check for ``VNC support : yes`` in the
+configure summary -- AutoHCK launches every client VM with ``-vnc``);
+KVM; ``swtpm`` and ``swtpm_setup``; ``slirp4netns``; ``xorriso``; ``7z``;
+``VIRTIO_ISO`` pointing at the virtio-win driver ISO; an AutoHCK checkout
+at ``$AUTOHCK_DIR``, prepared with Ruby and Bundler (on Fedora:
+``dnf install ruby ruby-devel gcc make``, then
+``BUNDLE_PATH=$HOME/.local/share/gems bundle install`` inside
+``$AUTOHCK_DIR``); and a Windows installer ISO as ``$WIN_ISO``
+(``$WIN_PRODUCT_KEY`` stays empty for evaluation media).  No guest
+interaction is needed at any point.
+
+Build the golden image and run a harness::
+
+    WIN_ISO=/path/to/SERVER_EVAL_x64FRE_en-us.iso \
+    VIRTIO_ISO=/path/to/virtio-win.iso \
+    VM_DIR=/path/to/vm-dir \
+    AUTOHCK_DIR=/path/to/AutoHCK \
+        scripts/setup-windows-autohck.sh prepare-iso
+
+    VM_DIR=/path/to/vm-dir \
+    AUTOHCK_DIR=/path/to/AutoHCK \
+    WIN_ISO=$VM_DIR/autohck/iso/SERVER_EVAL_x64FRE_en-us-noprompt.iso \
+    WIN_IMAGE_NAME="Windows Server 2022 SERVERSTANDARDCORE" \
+    WIN_PRODUCT_KEY= \
+        scripts/setup-windows-autohck.sh build
+
+    VM_DIR=/path/to/vm-dir \
+    QEMU_BUILD=/path/to/qemu-build \
+        scripts/fuzz-windows-inject-target-fault.py --bsod
+
+``build`` runs the unattended AutoHCK install and links the client image
+in as ``$BOOT_DISK`` (default ``$VM_DIR/boot.qcow2``; ``--no-import``
+skips it).  Everything the harnesses need in the guest is preinstalled:
+the ``vioscsi``, ``viostor``, ``vioserial`` and ``fwcfg`` drivers,
+``qemu-ga``, ``diskspd``, ``fio``, the vioscsi telemetry script (staged
+from ``$TELEMETRY_SCRIPT``), ``AutoReboot=0`` and kernel crash-dump
+configuration.
+
+For the run itself no manual firmware or TPM setup is needed either:
+with ``$OVMF_VARS`` or ``$TPM_DIR`` absent the harnesses fall back to
+``$OVMF_VARS_TEMPLATE`` and give each run a fresh ``swtpm`` state
+directory.  ``$BOOT_DISK`` can also point at any AutoHCK client
+``.qcow2`` directly, without importing it first.
+
+
 Environment variables
 ---------------------
 
